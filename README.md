@@ -1,253 +1,132 @@
-# GearUp - L2B7A4
+# GearUp (JatraGear) — Backend API
 
-A sports and outdoor equipment rental platform where customers can rent gear, providers can manage their inventory, and admins can manage the platform.
+Express 5 + TypeScript + Prisma 7 + PostgreSQL REST API for the **GearUp** sports and outdoor equipment rental platform, supporting Customer, Provider, and Admin roles, gear catalog management, rental order lifecycles, reviews, Cloudinary uploads, and Stripe payments.
 
-## Overview
+## Table of Contents
 
-GearUp makes it easy to discover and rent sports and outdoor equipment.
+- [Key Features](#key-features)
+- [Technology Stack](#technology-stack)
+- [Architecture & Data Model](#architecture--data-model)
+- [Repository Structure](#repository-structure)
+- [Prerequisites](#prerequisites)
+- [Installation & Setup](#installation--setup)
+- [Environment Variables](#environment-variables)
+- [Available Scripts](#available-scripts)
+- [API Endpoints](#api-endpoints)
+- [Known Limitations & Security Note](#known-limitations--security-note)
 
-The platform supports three main roles:
+## Key Features
 
-* **Customer** — Browse gear, place rental orders, make payments, track rentals, and leave reviews.
-* **Provider** — Add and manage gear, manage stock, and handle rental orders.
-* **Admin** — Manage users, gear listings, categories, and rental orders.
+- **JWT Authentication & Roles** (`src/modules/auth/`, `src/modules/user/`): Registration (rate-limited at 10 req/hr), login, refresh token rotation, logout, profile get/update, and Admin user management (`Admin`, `Customer`, `Provider`).
+- **Categories & Gear Catalog** (`src/modules/category/`, `src/modules/gear/`): Public category and gear browsing, Provider gear CRUD, and Admin category/gear management.
+- **Rental Order Lifecycle** (`src/modules/rental/`): Customer rental placement and history (`PLACED -> CONFIRMED -> PAID -> PICKED_UP -> RETURNED | CANCELLED`), Provider order management, and Admin rental oversight.
+- **Stripe Payments** (`src/modules/payment/`): Stripe PaymentIntent creation (`bdt` currency), raw-body webhook handling (`/api/payment/webhook`), payment confirmation (with optional mock confirmation in non-production or when `ALLOW_MOCK_PAYMENTS=true`), and payment history.
+- **Media & Reviews** (`src/modules/review/`): Cloudinary image uploads via `multer` (`POST /api/upload`) and customer gear reviews.
 
-## Features
+## Technology Stack
 
-### Customer
+| Layer | Technology |
+| --- | --- |
+| **Runtime & Language** | Node.js (ESM), TypeScript 6 (`tsx` in dev) |
+| **Framework** | Express 5 (`express@5.2.1`), Helmet, CORS, `cookie-parser`, `express-rate-limit`, Morgan |
+| **Database & ORM** | PostgreSQL (`pg`), Prisma 7 (`@prisma/adapter-pg`) |
+| **Auth & Validation** | `jsonwebtoken`, `bcryptjs`, Zod 4 |
+| **Payments & Media** | Stripe (`stripe@22`), Cloudinary, Multer |
+| **Deployment** | Vercel (`vercel.json` -> `src/app.ts`) |
 
-* Register and login
-* Browse sports and outdoor gear
-* Search and filter gear
-* View gear details
-* Select rental dates
-* Place rental orders
-* Make payments
-* View payment history
-* Track rental status
-* Leave reviews after returning gear
-* Manage profile
+## Architecture & Data Model
 
-### Provider
-
-* Register and login
-* Add new gear
-* Update gear information
-* Remove gear
-* Manage inventory and stock
-* View rental orders
-* Update rental order status
-
-### Admin
-
-* Manage users
-* Suspend or activate users
-* Manage gear listings
-* Manage rental orders
-* Manage gear categories
-
-## Payment
-
-GearUp supports online payments through:
-
-* Stripe
-* SSLCommerz
-
-Payment records include transaction information, amount, payment method, provider, status, and payment date.
-
-## Rental Flow
-
-```text
-Browse Gear
-    ↓
-View Gear Details
-    ↓
-Place Rental Order
-    ↓
-Make Payment
-    ↓
-Pick Up Gear
-    ↓
-Return Gear
-    ↓
-Leave Review
+```mermaid
+flowchart LR
+    Client["GearUp Frontend"] --> Express["Express 5 (src/app.ts, /api/*)"]
+    Express --> Webhook["POST /api/payment/webhook (express.raw)"]
+    Express --> Modules["auth, user, category, gear, rental, payment, review"]
+    Modules --> Prisma["Prisma 7 (@prisma/adapter-pg)"]
+    Prisma --> PG[("PostgreSQL")]
+    Modules --> Ext["Stripe / Cloudinary"]
 ```
 
-## Rental Order Status
+### Prisma Models (`prisma/schema/*.prisma`)
+
+`User`, `Category`, `GearItem`, `RentalOrder`, `Payment`, and `Review`.
+
+## Repository Structure
 
 ```text
-PLACED
-  │
-  ├──→ CANCELLED
-  │
-  ↓
-CONFIRMED
-  │
-  ↓
-PAID
-  │
-  ↓
-PICKED_UP
-  │
-  ↓
-RETURNED
-```
-
-## Main Entities
-
-```text
-Users
-  │
-  ├── GearItems
-  │
-  ├── RentalOrders
-  │       │
-  │       └── Payments
-  │
-  └── Reviews
-
-Categories
-  │
-  └── GearItems
-```
-
-### Core Tables
-
-| Table        | Purpose                                     |
-| ------------ | ------------------------------------------- |
-| Users        | User information, authentication, and roles |
-| GearItems    | Sports and outdoor equipment                |
-| Categories   | Gear categories                             |
-| RentalOrders | Rental orders and rental dates              |
-| Payments     | Payment transactions                        |
-| Reviews      | Customer reviews                            |
-
-## API Modules
-
-### Authentication
-
-* Register
-* Login
-* Get current user
-
-### Gear
-
-* Get all gear
-* Get gear details
-* Search and filter gear
-* Get categories
-
-### Rental Orders
-
-* Create rental order
-* View rental orders
-* View rental details
-* Update rental status
-
-### Payments
-
-* Create payment
-* Confirm payment
-* View payment history
-* View payment details
-
-### Provider Management
-
-* Manage gear inventory
-* View provider orders
-* Update order status
-
-### Reviews
-
-* Create reviews after rental completion
-
-### Admin
-
-* Manage users
-* Manage gear
-* Manage categories
-* Manage rental orders
-
-## Tech Stack
-
-* Node.js
-* Express.js
-* TypeScript
-* PostgreSQL
-* Prisma
-* JWT Authentication
-* Stripe
-* SSLCommerz
-* REST API
-
-## Project Structure
-
-```text
-gearup/
+.
+├── prisma/schema/           # Multi-file Prisma 7 schema
 ├── src/
-├── prisma/
-├── .env
-├── package.json
-├── tsconfig.json
-└── README.md
+│   ├── app.ts               # Express app, Helmet, CORS, rate limiting, and /api routes
+│   ├── server.ts            # Prisma connect and HTTP listener
+│   ├── config/index.ts      # Environment configuration
+│   └── modules/             # auth, user, category, gear, rental, payment, review
+├── vercel.json              # Vercel deployment config
+└── .env.example
 ```
 
-## Getting Started
+## Prerequisites
 
-### 1. Clone the repository
+- **Node.js** `20+`
+- **PostgreSQL** database
+- **Stripe** and **Cloudinary** credentials
 
-```bash
-git clone https://github.com/mrshanshuvo/gearup.git
-cd gearup
-```
-
-### 2. Install dependencies
+## Installation & Setup
 
 ```bash
+git clone https://github.com/mrshanshuvo/jatragear-backend.git
+cd jatragear-backend
+cp .env.example .env
 npm install
-```
-
-### 3. Configure environment variables
-
-Create a `.env` file and add the required database, authentication, and payment credentials.
-
-```env
-DATABASE_URL=
-JWT_SECRET=
-
-STRIPE_SECRET_KEY=
-
-SSLCOMMERZ_STORE_ID=
-SSLCOMMERZ_STORE_PASSWORD=
-```
-
-### 4. Run database migrations
-
-```bash
-npx prisma migrate dev
-```
-
-### 5. Start the development server
-
-```bash
+npx prisma generate
+npx prisma migrate deploy
 npm run dev
 ```
 
-## Learning Goals
+## Environment Variables
 
-This project demonstrates:
+Defined in `.env.example` and `src/config/index.ts`:
 
-* REST API development
-* Role-based access control
-* JWT authentication
-* Relational database design
-* Inventory management
-* Rental order management
-* Payment integration
-* PostgreSQL and Prisma
-* API architecture
-* Backend application development
+| Variable | Required | Description |
+| --- | --- | --- |
+| `DATABASE_URL` | Yes | PostgreSQL connection string |
+| `PORT` | No | HTTP server port |
+| `APP_URL` | Yes | Allowed frontend CORS origin |
+| `BCRYPT_SALT_ROUNDS` | No | Password hashing salt rounds |
+| `JWT_ACCESS_SECRET` | Yes | Secret for signing access tokens |
+| `JWT_REFRESH_SECRET` | Yes | Secret for signing refresh tokens |
+| `JWT_ACCESS_EXPIRATION` | No | Access token TTL |
+| `JWT_REFRESH_EXPIRATION` | No | Refresh token TTL |
+| `STRIPE_SECRET_KEY` | Yes | Stripe secret API key |
+| `STRIPE_WEBHOOK_SECRET` | Yes | Stripe webhook signing secret |
+| `STRIPE_PRICE_ID` | No | Stripe price ID |
+| `STRIPE_PRODUCT_ID` | No | Stripe product ID (listed in `.env.example`) |
+| `CLOUDINARY_CLOUD_NAME` | Yes | Cloudinary cloud name |
+| `CLOUDINARY_API_KEY` | Yes | Cloudinary API key |
+| `CLOUDINARY_API_SECRET` | Yes | Cloudinary API secret |
+| `ALLOW_MOCK_PAYMENTS` | No | Set to `true` to allow `mock_` payment confirmation |
+| `NODE_ENV` | No | `development` or `production` |
 
-## License
+## Available Scripts
 
-This project is licensed under the [MIT License](./LICENSE).
+| Script | Command | Description |
+| --- | --- | --- |
+| `dev` | `tsx watch src/server.ts` | Start dev server with watch mode |
+| `build` | `prisma generate && tsc` | Generate Prisma client and compile TypeScript |
+| `vercel-build` | — | Vercel build hook |
+| `start` | `node dist/server.js` | Run compiled production build |
+| `stripe:webhook` | — | Local Stripe webhook forwarding helper |
+| `test` | — | Placeholder (no automated test suite implemented) |
+
+## API Endpoints
+
+All endpoints are mounted under `/api`:
+
+- **Auth & Users**: `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/refresh-token`, `POST /api/auth/logout`, `GET /api/auth/me`, `PUT /api/auth/me`, `POST /api/upload`, `GET /api/admin/users`, `PATCH /api/admin/users/:id`
+- **Categories & Gear**: `GET /api/categories`, `POST/PUT/DELETE /api/categories`, `GET /api/gear`, `GET /api/gear/:id`, `POST/PUT/DELETE /api/provider/gear`, `GET /api/admin/gear`
+- **Rentals & Reviews**: `POST/GET /api/rentals`, `GET /api/rentals/:id`, `GET /api/provider/orders`, `PATCH /api/provider/orders/:id`, `GET /api/admin/rentals`, `POST /api/reviews`
+- **Payments**: `POST /api/payment/webhook`, `POST /api/payments/create`, `POST /api/payments/confirm`, `GET /api/payments`, `GET /api/payments/:id`
+
+## Known Limitations
+
+- **No Automated Tests**: `npm test` is unimplemented.
+- **Payment Gateway Scope**: Only Stripe is implemented (SSLCommerz is not implemented).
